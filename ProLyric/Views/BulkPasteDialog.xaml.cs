@@ -7,14 +7,18 @@ namespace ProLyric.Views;
 public partial class BulkPasteDialog : Window
 {
     private readonly LanguageMode _mode;
+    private readonly SettingsService? _settingsService;
     private readonly LyricParserService _parser = new();
+    private bool _isInitialized;
 
     public IReadOnlyList<LyricSlide> ResultSlides { get; private set; } = [];
 
-    public BulkPasteDialog(LanguageMode mode)
+    public BulkPasteDialog(LanguageMode mode, SettingsService? settingsService = null)
     {
         InitializeComponent();
+        WindowThemeHelper.Attach(this);
         _mode = mode;
+        _settingsService = settingsService;
 
         if (_mode == LanguageMode.Single)
         {
@@ -23,6 +27,51 @@ public partial class BulkPasteDialog : Window
             DividerPanel.Visibility = Visibility.Collapsed;
             Width = 560;
         }
+
+        LoadSplitPreferences();
+        RbParagraph.Checked += OnSplitOptionChanged;
+        RbLineCount.Checked += OnSplitOptionChanged;
+        _isInitialized = true;
+    }
+
+    private void LoadSplitPreferences()
+    {
+        if (_settingsService is null)
+            return;
+
+        var savedMode = _settingsService.Current.BulkPasteSplitMode;
+        int savedLines = _settingsService.Current.BulkPasteLinesPerSlide > 0
+            ? _settingsService.Current.BulkPasteLinesPerSlide
+            : 4;
+
+        RbLineCount.IsChecked = savedMode == SplitMode.ByLineCount;
+        RbParagraph.IsChecked = savedMode != SplitMode.ByLineCount;
+        TxtLinesPerSlide.Text = savedLines.ToString();
+    }
+
+    private void OnSplitOptionChanged(object sender, RoutedEventArgs e)
+    {
+        if (!_isInitialized)
+            return;
+
+        SaveSplitPreferences();
+    }
+
+    private void SaveSplitPreferences()
+    {
+        if (_settingsService is null)
+            return;
+
+        var mode = RbLineCount.IsChecked == true ? SplitMode.ByLineCount : SplitMode.ByParagraph;
+        int linesPerSlide = int.TryParse(TxtLinesPerSlide.Text, out int lps) && lps > 0
+            ? lps
+            : (_settingsService.Current.BulkPasteLinesPerSlide > 0 ? _settingsService.Current.BulkPasteLinesPerSlide : 4);
+
+        _settingsService.Update(s =>
+        {
+            s.BulkPasteSplitMode = mode;
+            s.BulkPasteLinesPerSlide = linesPerSlide;
+        });
     }
 
     private void OnTransliterateClick(object sender, RoutedEventArgs e)
@@ -48,6 +97,7 @@ public partial class BulkPasteDialog : Window
 
         bool byLineCount = RbLineCount.IsChecked == true;
         int linesPerSlide = int.TryParse(TxtLinesPerSlide.Text, out int lps) && lps > 0 ? lps : 4;
+        SaveSplitPreferences();
 
         IReadOnlyList<LyricSlide> slides1 = byLineCount
             ? _parser.ParseByLineCount(text1, linesPerSlide)

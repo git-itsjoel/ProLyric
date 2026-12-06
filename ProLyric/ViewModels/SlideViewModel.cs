@@ -14,6 +14,8 @@ public partial class SlideViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DisplayName))]
+    [NotifyPropertyChangedFor(nameof(HasGroupName))]
+    [NotifyPropertyChangedFor(nameof(SectionColorHex))]
     private string _groupName = string.Empty;
 
     [ObservableProperty]
@@ -28,6 +30,10 @@ public partial class SlideViewModel : ObservableObject
     public string DisplayName => string.IsNullOrWhiteSpace(GroupName)
         ? $"Slide {SlideNumber}"
         : $"{GroupName} (Slide {SlideNumber})";
+
+    public bool HasGroupName => !string.IsNullOrWhiteSpace(GroupName);
+
+    public string SectionColorHex => SongSectionCatalog.GetColorHex(GroupName);
 
     public string DisplayPreview
     {

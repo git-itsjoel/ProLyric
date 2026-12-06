@@ -15,6 +15,7 @@ public partial class LibraryDialog : Window
     public LibraryDialog(SongLibraryDbService dbService)
     {
         InitializeComponent();
+        WindowThemeHelper.Attach(this);
         _dbService = dbService;
 
         Loaded += (_, _) => RefreshList();

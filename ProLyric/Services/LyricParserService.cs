@@ -18,7 +18,7 @@ public enum SplitMode
 public class LyricParserService
 {
     private static readonly Regex SectionHeaderRegex =
-        new(@"^\s*(?:\[([^\]]+)\]|(?:(Verse\s*\d+|Chorus|Bridge|Ending|Intro|Tag)\s*:?))\s*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        new(@"^\s*(?:\[([^\]]+)\]|(?:(Verse(?:\s*\d+)?|Pre-Chorus(?:\s*\d+)?|Chorus(?:\s*\d+)?|Bridge(?:\s*\d+)?|Intro|Outro|Ending|Tag|Interlude|Instrumental|Vamp)\s*:?))\s*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private static readonly Regex LeadingVerseNumberRegex =
         new(@"^\s*(\d+)[\.\s\-:]+(.*)$", RegexOptions.Compiled);
@@ -140,7 +140,7 @@ public class LyricParserService
             if (match.Success)
             {
                 FlushBucket();
-                currentGroup = match.Groups[1].Value.Trim();
+                currentGroup = (match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value).Trim();
                 continue;
             }
 
@@ -166,24 +166,83 @@ public class LyricParserService
         if (!string.IsNullOrWhiteSpace(userTitle))
             return userTitle.Trim();
 
-        foreach (var slide in slides)
-        {
-            if (string.IsNullOrWhiteSpace(slide.Lang1Text)) continue;
-            string firstLine = slide.Lang1Text
-                .Split('\n', StringSplitOptions.RemoveEmptyEntries)
-                .FirstOrDefault(l => !string.IsNullOrWhiteSpace(l))
-                ?? string.Empty;
-
-            if (!string.IsNullOrWhiteSpace(firstLine))
-                return SanitizeFileName(firstLine.Trim());
-        }
+        string firstLine = ResolveFirstNonEmptyLine(slides.Select(s => s.Lang1Text));
+        if (!string.IsNullOrWhiteSpace(firstLine))
+            return SanitizeFileName(firstLine);
 
         return "Untitled Song";
+    }
+
+    /// <summary>
+    /// Builds a filename-safe export stem including song number and Manglish title when available:
+    /// e.g. "{SongNumber} - {Title} - {ManglishTitle}".
+    /// </summary>
+    public static string ResolveExportFileName(SongProject project)
+    {
+        string resolvedTitle = SanitizeFileName(ResolveSongTitle(project.Title, project.Slides));
+        if (string.IsNullOrWhiteSpace(resolvedTitle))
+            resolvedTitle = "Untitled Song";
+
+        string rawNumber = project.SongNumber?.Trim().TrimStart('#').Trim() ?? string.Empty;
+        string songNumber = SanitizeFileName(rawNumber);
+
+        string manglish = project.ManglishTitle?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(manglish) && project.LanguageMode == LanguageMode.Dual)
+        {
+            manglish = ResolveFirstNonEmptyLine(project.Slides.Select(s => s.Lang2Text));
+        }
+        manglish = SanitizeFileName(manglish);
+
+        string stem = resolvedTitle;
+
+        if (!string.IsNullOrWhiteSpace(manglish) &&
+            !stem.Contains(manglish, StringComparison.OrdinalIgnoreCase))
+        {
+            stem = $"{stem} - {manglish}";
+        }
+
+        if (!string.IsNullOrWhiteSpace(songNumber) &&
+            !StartsWithSongNumber(stem, songNumber))
+        {
+            stem = $"{songNumber} - {stem}";
+        }
+
+        string finalStem = SanitizeFileName(stem);
+        return string.IsNullOrWhiteSpace(finalStem) ? "Untitled Song" : finalStem;
     }
 
     // -----------------------------------------------------------------------
     //  Private helpers
     // -----------------------------------------------------------------------
+
+    private static string ResolveFirstNonEmptyLine(IEnumerable<string> texts)
+    {
+        foreach (var text in texts)
+        {
+            if (string.IsNullOrWhiteSpace(text)) continue;
+            string firstLine = text
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                .FirstOrDefault(l => !string.IsNullOrWhiteSpace(l))
+                ?? string.Empty;
+
+            if (!string.IsNullOrWhiteSpace(firstLine))
+                return firstLine.Trim();
+        }
+        return string.Empty;
+    }
+
+    private static bool StartsWithSongNumber(string text, string songNumber)
+    {
+        string candidate = text.TrimStart('#').TrimStart();
+        if (!candidate.StartsWith(songNumber, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        if (candidate.Length == songNumber.Length)
+            return true;
+
+        char next = candidate[songNumber.Length];
+        return next is ' ' or '-' or '.' or ':' or '_';
+    }
 
     private static string[] SplitLines(string text) =>
         text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');

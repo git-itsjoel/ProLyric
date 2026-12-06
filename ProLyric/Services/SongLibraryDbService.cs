@@ -77,9 +77,11 @@ public class SongLibraryDbService : IDisposable
         using var cmd = _conn.CreateCommand();
         cmd.CommandText = """
             CREATE TABLE IF NOT EXISTS Songs (
-                Id              INTEGER PRIMARY KEY AUTOINCREMENT,
-                Title           TEXT NOT NULL,
-                LanguageMode    TEXT NOT NULL DEFAULT 'Single',
+                Id               INTEGER PRIMARY KEY AUTOINCREMENT,
+                Title            TEXT NOT NULL,
+                SongNumber       TEXT NOT NULL DEFAULT '',
+                ManglishTitle    TEXT NOT NULL DEFAULT '',
+                LanguageMode     TEXT NOT NULL DEFAULT 'Single',
                 TemplatePath    TEXT NOT NULL DEFAULT '',
                 ExportedFileName TEXT NOT NULL DEFAULT '',
                 ExportedFilePath TEXT NOT NULL DEFAULT '',
@@ -97,6 +99,25 @@ public class SongLibraryDbService : IDisposable
             );
             """;
         cmd.ExecuteNonQuery();
+
+        EnsureColumnExists("Songs", "SongNumber", "TEXT NOT NULL DEFAULT ''");
+        EnsureColumnExists("Songs", "ManglishTitle", "TEXT NOT NULL DEFAULT ''");
+    }
+
+    private void EnsureColumnExists(string tableName, string columnName, string columnDefinition)
+    {
+        using var checkCmd = _conn.CreateCommand();
+        checkCmd.CommandText = $"PRAGMA table_info(\"{tableName}\");";
+        using var reader = checkCmd.ExecuteReader();
+        while (reader.Read())
+        {
+            if (string.Equals(reader.GetString(1), columnName, StringComparison.OrdinalIgnoreCase))
+                return;
+        }
+
+        using var alterCmd = _conn.CreateCommand();
+        alterCmd.CommandText = $"ALTER TABLE \"{tableName}\" ADD COLUMN \"{columnName}\" {columnDefinition};";
+        alterCmd.ExecuteNonQuery();
     }
 
     // -----------------------------------------------------------------------
@@ -120,12 +141,14 @@ public class SongLibraryDbService : IDisposable
                 project.CreatedAt = DateTime.UtcNow;
                 using var insertSong = _conn.CreateCommand();
                 insertSong.CommandText = """
-                    INSERT INTO Songs (Title, LanguageMode, TemplatePath, ExportedFileName, ExportedFilePath, CreatedAt, UpdatedAt)
-                    VALUES ($title, $mode, $tmpl, $fname, $fpath, $created, $updated);
+                    INSERT INTO Songs (Title, SongNumber, ManglishTitle, LanguageMode, TemplatePath, ExportedFileName, ExportedFilePath, CreatedAt, UpdatedAt)
+                    VALUES ($title, $songNum, $manglish, $mode, $tmpl, $fname, $fpath, $created, $updated);
                     SELECT last_insert_rowid();
                     """;
-                insertSong.Parameters.AddWithValue("$title",   project.Title);
-                insertSong.Parameters.AddWithValue("$mode",    project.LanguageMode.ToString());
+                insertSong.Parameters.AddWithValue("$title",    project.Title);
+                insertSong.Parameters.AddWithValue("$songNum",  project.SongNumber);
+                insertSong.Parameters.AddWithValue("$manglish", project.ManglishTitle);
+                insertSong.Parameters.AddWithValue("$mode",     project.LanguageMode.ToString());
                 insertSong.Parameters.AddWithValue("$tmpl",    project.TemplatePath);
                 insertSong.Parameters.AddWithValue("$fname",   project.ExportedFileName);
                 insertSong.Parameters.AddWithValue("$fpath",   project.ExportedFilePath);
@@ -140,6 +163,8 @@ public class SongLibraryDbService : IDisposable
                 updateSong.CommandText = """
                     UPDATE Songs SET
                         Title            = $title,
+                        SongNumber       = $songNum,
+                        ManglishTitle    = $manglish,
                         LanguageMode     = $mode,
                         TemplatePath     = $tmpl,
                         ExportedFileName = $fname,
@@ -147,9 +172,11 @@ public class SongLibraryDbService : IDisposable
                         UpdatedAt        = $updated
                     WHERE Id = $id;
                     """;
-                updateSong.Parameters.AddWithValue("$id",      project.Id);
-                updateSong.Parameters.AddWithValue("$title",   project.Title);
-                updateSong.Parameters.AddWithValue("$mode",    project.LanguageMode.ToString());
+                updateSong.Parameters.AddWithValue("$id",       project.Id);
+                updateSong.Parameters.AddWithValue("$title",    project.Title);
+                updateSong.Parameters.AddWithValue("$songNum",  project.SongNumber);
+                updateSong.Parameters.AddWithValue("$manglish", project.ManglishTitle);
+                updateSong.Parameters.AddWithValue("$mode",     project.LanguageMode.ToString());
                 updateSong.Parameters.AddWithValue("$tmpl",    project.TemplatePath);
                 updateSong.Parameters.AddWithValue("$fname",   project.ExportedFileName);
                 updateSong.Parameters.AddWithValue("$fpath",   project.ExportedFilePath);
@@ -194,7 +221,7 @@ public class SongLibraryDbService : IDisposable
     {
         var list = new List<SongProject>();
         using var cmd = _conn.CreateCommand();
-        cmd.CommandText = "SELECT Id, Title, LanguageMode, TemplatePath, ExportedFileName, ExportedFilePath, CreatedAt, UpdatedAt FROM Songs ORDER BY UpdatedAt DESC;";
+        cmd.CommandText = "SELECT Id, Title, SongNumber, ManglishTitle, LanguageMode, TemplatePath, ExportedFileName, ExportedFilePath, CreatedAt, UpdatedAt FROM Songs ORDER BY UpdatedAt DESC;";
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
             list.Add(ReadSongRow(reader));
@@ -206,7 +233,7 @@ public class SongLibraryDbService : IDisposable
     {
         var list = new List<SongProject>();
         using var cmd = _conn.CreateCommand();
-        cmd.CommandText = "SELECT Id, Title, LanguageMode, TemplatePath, ExportedFileName, ExportedFilePath, CreatedAt, UpdatedAt FROM Songs WHERE Title LIKE $q ORDER BY UpdatedAt DESC;";
+        cmd.CommandText = "SELECT Id, Title, SongNumber, ManglishTitle, LanguageMode, TemplatePath, ExportedFileName, ExportedFilePath, CreatedAt, UpdatedAt FROM Songs WHERE Title LIKE $q ORDER BY UpdatedAt DESC;";
         cmd.Parameters.AddWithValue("$q", $"%{query}%");
         using var reader = cmd.ExecuteReader();
         while (reader.Read())
@@ -221,7 +248,7 @@ public class SongLibraryDbService : IDisposable
 
         using (var cmd = _conn.CreateCommand())
         {
-            cmd.CommandText = "SELECT Id, Title, LanguageMode, TemplatePath, ExportedFileName, ExportedFilePath, CreatedAt, UpdatedAt FROM Songs WHERE Id = $id;";
+            cmd.CommandText = "SELECT Id, Title, SongNumber, ManglishTitle, LanguageMode, TemplatePath, ExportedFileName, ExportedFilePath, CreatedAt, UpdatedAt FROM Songs WHERE Id = $id;";
             cmd.Parameters.AddWithValue("$id", songId);
             using var reader = cmd.ExecuteReader();
             if (reader.Read())
@@ -270,17 +297,61 @@ public class SongLibraryDbService : IDisposable
         {
             Id               = r.GetInt32(0),
             Title            = r.GetString(1),
-            LanguageMode     = Enum.TryParse<LanguageMode>(r.GetString(2), out var mode) ? mode : LanguageMode.Single,
-            TemplatePath     = r.GetString(3),
-            ExportedFileName = r.GetString(4),
-            ExportedFilePath = r.GetString(5),
-            CreatedAt        = DateTime.Parse(r.GetString(6)),
-            UpdatedAt        = DateTime.Parse(r.GetString(7)),
+            SongNumber       = r.GetString(2),
+            ManglishTitle    = r.GetString(3),
+            LanguageMode     = Enum.TryParse<LanguageMode>(r.GetString(4), out var mode) ? mode : LanguageMode.Single,
+            TemplatePath     = r.GetString(5),
+            ExportedFileName = r.GetString(6),
+            ExportedFilePath = r.GetString(7),
+            CreatedAt        = DateTime.Parse(r.GetString(8)),
+            UpdatedAt        = DateTime.Parse(r.GetString(9)),
         };
     }
 
     public void Dispose()
     {
         _conn?.Dispose();
+    }
+
+    public HashSet<string> BuildNormalizedTitleIndex()
+    {
+        var index = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var song in GetAllSongs())
+        {
+            AddNormalizedKey(index, song.Title);
+            AddNormalizedKey(index, song.ManglishTitle);
+        }
+        return index;
+    }
+
+    public static bool IsSongInLibrary(SongDbSongSummary summary, IReadOnlySet<string> libraryTitleIndex)
+    {
+        if (libraryTitleIndex.Count == 0)
+            return false;
+
+        string t1 = NormalizeLookupKey(summary.Title);
+        if (!string.IsNullOrEmpty(t1) && libraryTitleIndex.Contains(t1))
+            return true;
+
+        string t2 = NormalizeLookupKey(summary.SecondaryTitle);
+        if (!string.IsNullOrEmpty(t2) && libraryTitleIndex.Contains(t2))
+            return true;
+
+        return false;
+    }
+
+    private static void AddNormalizedKey(HashSet<string> index, string? value)
+    {
+        string normalized = NormalizeLookupKey(value);
+        if (!string.IsNullOrEmpty(normalized))
+            index.Add(normalized);
+    }
+
+    public static string NormalizeLookupKey(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return string.Empty;
+
+        return string.Join(' ', value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
     }
 }

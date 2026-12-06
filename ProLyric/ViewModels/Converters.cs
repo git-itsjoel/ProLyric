@@ -1,4 +1,5 @@
-﻿using System.Globalization;
+﻿using System.Collections.Concurrent;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Data;
 using System.Windows.Media;
@@ -103,5 +104,63 @@ public class TemplateStatusFgConverter : IValueConverter
         value is bool valid && valid ? ValidFg : InvalidFg;
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
+        throw new NotImplementedException();
+}
+
+public class HexToBrushConverter : IValueConverter
+{
+    public static readonly HexToBrushConverter Instance = new();
+    private static readonly ConcurrentDictionary<string, SolidColorBrush> Cache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly SolidColorBrush FallbackBrush = CreateFrozenBrush(Color.FromRgb(0x71, 0x71, 0x7A));
+
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        if (value is not string hex || string.IsNullOrWhiteSpace(hex))
+            return FallbackBrush;
+
+        return Cache.GetOrAdd(hex, key =>
+        {
+            try
+            {
+                var color = (Color)ColorConverter.ConvertFromString(key);
+                return CreateFrozenBrush(color);
+            }
+            catch
+            {
+                return FallbackBrush;
+            }
+        });
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
+        throw new NotImplementedException();
+
+    private static SolidColorBrush CreateFrozenBrush(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
+    }
+}
+
+public class GroupMatchConverter : IMultiValueConverter
+{
+    public static readonly GroupMatchConverter Instance = new();
+
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+    {
+        if (values.Length < 2)
+            return false;
+
+        string? current = values[0] as string;
+        string? option = values[1] as string;
+
+        if (string.IsNullOrWhiteSpace(current) || string.IsNullOrWhiteSpace(option))
+            return false;
+
+        return string.Equals(current.Trim(), option.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) =>
         throw new NotImplementedException();
 }

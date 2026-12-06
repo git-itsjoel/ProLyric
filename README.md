@@ -11,10 +11,11 @@
 
 <p align="center">
   <a href="https://dotnet.microsoft.com/download/dotnet/8.0"><img src="https://img.shields.io/badge/.NET-8.0-512BD4?style=flat-square&logo=dotnet&logoColor=white" alt=".NET 8.0" /></a>
+  <img src="https://img.shields.io/badge/Version-1.1.0-111111?style=flat-square" alt="Version 1.1.0" />
   <img src="https://img.shields.io/badge/Platform-Windows%20x64-0078D6?style=flat-square&logo=windows&logoColor=white" alt="Platform" />
   <img src="https://img.shields.io/badge/UI-WPF%20XAML-00599C?style=flat-square" alt="WPF" />
   <img src="https://img.shields.io/badge/Architecture-MVVM-informational?style=flat-square" alt="MVVM" />
-  <img src="https://img.shields.io/badge/Tests-81%20Passed-brightgreen?style=flat-square" alt="Tests" />
+  <img src="https://img.shields.io/badge/Tests-106%20Passed-brightgreen?style=flat-square" alt="Tests" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green?style=flat-square" alt="License" /></a>
 </p>
 
@@ -24,7 +25,7 @@
 
 **ProLyric** is a purpose-built desktop application designed to streamline church media preparation. Creating bilingual, dual-language, or single-language hymn and worship presentations for **Renewed Vision ProPresenter 7+** traditionally requires hours of manual copy-pasting, line splitting, transliterating, and formatting.
 
-ProLyric turns this workflow into a seconds-long, keyboard-driven experience: import lyrics from SongDB databases, paste unstructured text, auto-transliterate Malayalam to Manglish with a single keystroke, split slides on the fly, and export directly into native `.pro` presentation files with zero dialog clutter.
+ProLyric turns this workflow into a seconds-long, keyboard-driven experience: import lyrics from SongDB databases, paste unstructured text, auto-transliterate Malayalam to Manglish with a single keystroke, organize ProPresenter sections, split/merge/reorder slides on the fly, and export directly into native `.pro` presentation files.
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
@@ -46,7 +47,9 @@ ProLyric turns this workflow into a seconds-long, keyboard-driven experience: im
 ### 🚀 Direct ProPresenter 7+ Generation
 * **Binary Protobuf Serialization**: Builds official `.pro` files with internal Google Protocol Buffer binary schemas.
 * **Fully Compatible**: Works out-of-the-box with ProPresenter 7.0 through latest releases on both Windows and macOS.
-* **Built-in Zero-Config Template**: Includes an internal 54pt centered default layout—no external template files required to start generating presentations immediately.
+* **ProPresenter Section Picker**: Click **`Selection`** in the slide header to pick standard ProPresenter color-coded sections (`Verse`, `Verse 1–6`, `Chorus`, `Chorus 1–5`, `Pre-Chorus`, `Bridge`, `Intro`, `Outro`, `Ending`, `Tag`, `Interlude`, `Instrumental`, `Vamp`, `Title`, `Blank`)—exported directly as colored `CueGroups`.
+* **Smart Export Filenames**: Automatically includes **Song Number** and **Manglish Title** in exported `.pro` filenames when available (e.g., `42 - ദൈവം നല്ലവൻ - Daivam Nallavan.pro`).
+* **Built-in Zero-Config Template**: Includes an internal 54pt centered default layout—no external template files required.
 * **Custom Template Support**: Optionally connect any custom `.pro` file using standard `Lang1` and `Lang2` slide layers to preserve your church's custom fonts, margins, positions, and styling.
 
 ### 🌐 Dual-Language & Offline Transliteration
@@ -59,17 +62,19 @@ ProLyric turns this workflow into a seconds-long, keyboard-driven experience: im
 
 ### 📖 SongDB & Hymn Database Search (`Ctrl + D`)
 * **Multi-Format Support**: Connects to SQLite (`.db`, `.sqlite`) and XML song databases.
-* **Intelligent Query Matching**: Search hymns by Malayalam title, English transliteration, full lyrics, or song number.
+* **Auto-Focus & Relevance-First Ranking**: Opening SongDB immediately focuses the search box and ranks exact matches and starting words at the top.
 * **Flexible Number Syntax**: Supports queries like `25`, `#25`, `Song 25`, `No. 25`, or `Hymn 25` with instant exact-match prioritization.
-* **One-Click Import**: Automatically structures stanzas and splits songs into ready-to-present slides.
+* **Library Availability Badge**: Automatically flags songs already saved in your local Library with an **`IN LIBRARY`** badge.
+* **Persistent Import Preferences**: Remembers your last used Language Mode and Split Stanzas preference in both **SongDB** and **Bulk Paste**.
 
-### ⚡ Keyboard-First, Non-Intrusive UX
-* **Clean Status Indications**: No interrupting popup confirmation dialogs. All save, export, transliteration, and error notifications appear smoothly in the bottom-left status bar.
-* **IME & Language Switcher Safe**: Global shortcuts function seamlessly whether typing in English, Unicode Malayalam, or using Windows IME layouts.
-* **Precision Slide Splitting**:
-  * <kbd>Ctrl</kbd> + <kbd>Enter</kbd>: Splits the active slide at cursor position.
-  * <kbd>Ctrl</kbd> + <kbd>Click</kbd>: Splits the active slide directly at the clicked word or character.
-* **Bulk Paste (`Ctrl + B`)**: Paste entire songs from websites or text documents with automatic stanza detection by blank lines or fixed line counts.
+### ⚡ Keyboard-First, Pitch-Black UI
+* **Integrated Pitch-Black Window Chrome**: Antigravity-inspired unified pitch-black title bar with quick file/import actions, custom dark tooltips, and Windows 10/11 DWM dark title bars across all dialogs.
+* **Drag-and-Drop Slide Reordering**: Drag slide cards in the navigator list (with drop-target highlights and edge auto-scroll) or use keyboard/context-menu actions.
+* **Precision Slide Split & Merge**:
+  * <kbd>Ctrl</kbd> + <kbd>Enter</kbd> / <kbd>Ctrl</kbd> + <kbd>Click</kbd>: Split the active slide at the cursor or clicked character.
+  * <kbd>Ctrl</kbd> + <kbd>Backspace</kbd> (on the first line): Merge the current slide's text back into the previous slide and remove the empty card.
+* **One-Click Lyric Cleaner**: Compact editor button removes unwanted leading verse numbers (`1.`, `2)`, `(3)`) and stray symbols (`;`, `,`, `.`, `:`) while preserving `-` word breaks and trailing repetition markers (`(2)`, `x2`, `2`).
+* **Built-In Shortcuts Reference**: Click the compact **`?`** button in the status bar (or press <kbd>F1</kbd>) to view all shortcuts at any time.
 
 ### 🎨 Theme-Proof RTF Typography
 * ProLyric injects standardized Rich Text Format control words (`\pard`, `\fN`, `\fsN`, `\cfN`, `\qc`) for every line.
@@ -84,60 +89,39 @@ ProLyric is built for rapid, mouse-free operation:
 | Shortcut | Action | Description |
 | :--- | :--- | :--- |
 | <kbd>Ctrl</kbd> + <kbd>N</kbd> | **New Song** | Start a fresh presentation with a clean slide |
-| <kbd>Ctrl</kbd> + <kbd>S</kbd> | **Save to Library** | Persist song project to local SQLite library (no dialog popups) |
+| <kbd>Ctrl</kbd> + <kbd>S</kbd> | **Save to Library** | Persist song project to local SQLite library |
 | <kbd>Ctrl</kbd> + <kbd>E</kbd> | **Export .pro** | Export native ProPresenter presentation file |
-| <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>T</kbd> | **Transliterate All** | Convert all Malayalam slides to Manglish (auto-activates Dual Mode) |
-| <kbd>Ctrl</kbd> + <kbd>T</kbd> | **Transliterate Current** | Transliterate only the currently selected slide |
-| <kbd>Ctrl</kbd> + <kbd>Enter</kbd> | **Split Slide at Cursor** | Break slide into two consecutive slides at the cursor position |
-| <kbd>Ctrl</kbd> + <kbd>Click</kbd> | **Split Slide at Mouse** | Click anywhere in the text editor to split at that position |
 | <kbd>Ctrl</kbd> + <kbd>O</kbd> | **Open Library** | Browse and load previously saved songs |
 | <kbd>Ctrl</kbd> + <kbd>D</kbd> | **Open SongDB** | Search and import from connected hymn databases |
 | <kbd>Ctrl</kbd> + <kbd>B</kbd> | **Bulk Paste** | Open bulk paste parser for multi-stanza lyric imports |
-| <kbd>Ctrl</kbd> + <kbd>M</kbd> / <kbd>Insert</kbd> | **Add Slide** | Append a new slide to the presentation |
-| <kbd>Alt</kbd> + <kbd>▲</kbd> | **Move Slide Up** | Reorder current slide up in the sequence |
-| <kbd>Alt</kbd> + <kbd>▼</kbd> | **Move Slide Down** | Reorder current slide down in the sequence |
-
----
-
-## Quick Workflow Guide
-
-### Creating a Bilingual Presentation in 30 Seconds
-
-1. **New Song**: Press <kbd>Ctrl</kbd> + <kbd>N</kbd> and enter the song title (or let it auto-detect from the first line).
-2. **Add Lyrics**:
-   * *Option A*: Press <kbd>Ctrl</kbd> + <kbd>D</kbd> to find and import the song from SongDB.
-   * *Option B*: Press <kbd>Ctrl</kbd> + <kbd>B</kbd>, paste raw lyrics, and choose paragraph splitting.
-   * *Option C*: Type or paste Malayalam lyrics directly into the **Language 1** text editor.
-3. **Transliterate**: Press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>T</kbd>. ProLyric instantly transliterates every slide into Manglish and displays the secondary text box.
-4. **Adjust Slides**: Review slide lengths. If a slide has too many lines, place the cursor and press <kbd>Ctrl</kbd> + <kbd>Enter</kbd> to split it cleanly.
-5. **Export**: Press <kbd>Ctrl</kbd> + <kbd>E</kbd>. Select your destination folder, and your `.pro` file is ready to drop into ProPresenter!
-
----
-
-## Custom Template Configuration (Optional)
-
-ProLyric includes an internal built-in template that renders 54pt centered white text. If you want custom screen styling:
-
-1. Open **ProPresenter 7+** and create a presentation (e.g. `CustomTemplate.pro`).
-2. Add text boxes on a slide and rename the layers:
-   * **`Lang1`** *(case-insensitive)*: Primary lyric layer (Malayalam / Main language).
-   * **`Lang2`** *(case-insensitive)*: Secondary lyric layer (Manglish / English).
-3. Customize position, typography, colors, shadows, and text alignment.
-4. Export the presentation and select it in ProLyric via the template picker.
-
-ProLyric clones your custom layer geometry, styling, and formatting across all generated slides.
+| <kbd>Ctrl</kbd> + <kbd>M</kbd> / <kbd>Ctrl</kbd> + <kbd>+</kbd> | **Add Slide** | Append a new slide to the presentation |
+| <kbd>Ctrl</kbd> + <kbd>Enter</kbd> | **Split Slide at Cursor** | Break slide into two consecutive slides at the cursor position |
+| <kbd>Ctrl</kbd> + <kbd>Click</kbd> | **Split Slide at Mouse** | Click anywhere in the text editor to split at that position |
+| <kbd>Ctrl</kbd> + <kbd>Backspace</kbd> | **Merge into Previous Slide** | On the first line of a slide, move its text back to the previous slide |
+| <kbd>Alt</kbd> + <kbd>▲</kbd> / <kbd>▼</kbd> | **Reorder Slide** | Move current slide up or down (or drag cards in the slide list) |
+| <kbd>Ctrl</kbd> + <kbd>T</kbd> | **Transliterate Current** | Transliterate only the currently selected slide |
+| <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>T</kbd> | **Transliterate All** | Convert all Malayalam slides to Manglish (auto-activates Dual Mode) |
+| <kbd>F1</kbd> | **Keyboard Shortcuts** | Toggle the shortcuts quick-reference popup |
+| <kbd>Esc</kbd> | **Close Popup** | Dismiss the section picker or shortcuts popup |
 
 ---
 
 ## Getting Started
 
-### Prerequisites
+### Download & Install (Windows x64)
 
-* **Operating System**: Windows 10 (version 19041+) or Windows 11 (64-bit)
-* **Installer**: Zero dependencies (Fully self-contained, .NET runtime included)
-* **For Building from Source**: [.NET 8.0 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) or newer (supports .NET 8 / 9 / 10)
+Choose the package from [Releases](https://github.com/git-itsjoel/ProLyric/releases) that fits your setup:
+
+* **Full Package (Self-Contained — Zero Dependencies)**:
+  * `ProLyric-Setup.exe` (Windows Installer) or `ProLyric-Full.exe` (Standalone portable `.exe`).
+  * Bundles the .NET 8 runtime and native SQLite libraries—runs out of the box on Windows 10 (19041+) and Windows 11.
+* **Small Package (Lite — ~5 MB)**:
+  * `ProLyric-Lite-Setup.exe` (Windows Installer) or `ProLyric-Lite.exe` (Standalone portable `.exe`).
+  * Requires **.NET 8.0 Desktop Runtime (x64)**. If the package is missing, ProLyric displays an error prompt offering to open the official Microsoft download page.
 
 ### Building from Source
+
+Prerequisites: [.NET 8.0 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) or newer.
 
 ```powershell
 # Clone the repository
@@ -149,25 +133,22 @@ dotnet build
 
 # Run the application
 dotnet run --project ProLyric
+
+# Run unit tests
+dotnet test -c Release
 ```
 
-### Running Unit Tests
+### Compiling Standalone EXEs & Windows Installers
 
-ProLyric includes an automated test suite covering Protobuf serialization, RTF Unicode encoding, phonetic transliteration, SQLite queries, and SongDB search parsers:
-
-```powershell
-dotnet test
-```
-
-### Compiling Windows Installer (`.exe`)
-
-ProLyric includes an automated build script powered by [Inno Setup 6](https://jrsoftware.org/isinfo.php):
+Requires [Inno Setup 6](https://jrsoftware.org/isinfo.php) for `.exe` setup installers (standalone `.exe` builds can also run with `-SkipInstaller`):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\build-installer.ps1
 ```
 
-The compiled standalone setup installer is generated in `dist\ProLyric-Setup.exe`.
+Generates in `dist/`:
+* `ProLyric-Lite.exe` & `ProLyric-Lite-Setup.exe` (small framework-dependent builds)
+* `ProLyric-Full.exe` & `ProLyric-Setup.exe` (full self-contained builds)
 
 ---
 
@@ -177,34 +158,29 @@ The compiled standalone setup installer is generated in `dist\ProLyric-Setup.exe
 ProLyric/
 ├── ProLyric/                          # WPF .NET 8 Desktop Application
 │   ├── Assets/                        # Branding, logos, and high-DPI application icons
-│   ├── Models/                        # Core data models
-│   │   ├── AppSettings.cs             # Application configuration model
+│   ├── Models/                        # Core data & catalog models
+│   │   ├── AppSettings.cs             # Application configuration & remembered dialog modes
+│   │   ├── KeyboardShortcutCatalog.cs # Shortcuts reference catalog
 │   │   ├── LanguageMode.cs            # Single vs. Dual language enum
 │   │   ├── LyricSlide.cs              # Slide data model with section & language properties
-│   │   └── SongProject.cs             # Full song presentation project structure
+│   │   ├── SongProject.cs             # Full song presentation project structure
+│   │   └── SongSectionCatalog.cs      # ProPresenter 7+ section definitions & group colors
 │   ├── Protos/                        # Official ProPresenter 7+ Protocol Buffer definitions
-│   │   ├── presentation.proto         # Presentation cues, actions, and slide groups
-│   │   ├── slide.proto                # Visual elements, text components, and builds
-│   │   └── ...                        # Extended RVProtoData schemas
 │   ├── Services/                      # Application business logic
+│   │   ├── LyricCleanerService.cs     # Leading verse number & symbol cleaner
+│   │   ├── LyricParserService.cs      # Stanza chunking, title & export filename resolution
+│   │   ├── MalayalamTransliteratorService.cs # Offline Malayalam-to-Manglish phonetic engine
 │   │   ├── ProPresenterService.cs     # .pro protobuf presentation generator & template cloner
 │   │   ├── RtfUnicodeEncoder.cs       # RTF Unicode character replacement & paragraph formatter
-│   │   ├── MalayalamTransliteratorService.cs # Offline Malayalam-to-Manglish phonetic engine
-│   │   ├── SongDbService.cs           # SQLite & XML hymn database query provider
-│   │   ├── SongLibraryDbService.cs    # Local SQLite song repository manager
-│   │   ├── LyricParserService.cs      # Stanza chunking & title resolution engine
-│   │   └── SettingsService.cs         # Settings manager (%AppData%\ProLyric)
+│   │   ├── SettingsService.cs         # Settings manager (%AppData%\ProLyric)
+│   │   ├── SongDbService.cs           # Relevance-ranked SQLite & XML hymn database provider
+│   │   ├── SongLibraryDbService.cs    # Local SQLite song repository & library match index
+│   │   └── WindowThemeHelper.cs       # Windows 10/11 DWM pitch-black title bar helper
 │   ├── ViewModels/                    # MVVM view models (CommunityToolkit.Mvvm)
-│   │   ├── MainViewModel.cs           # Core application state, commands, and operations
-│   │   ├── SlideViewModel.cs          # Slide view model with live preview formatting
-│   │   └── Converters.cs              # XAML UI value converters
 │   └── Views/                         # XAML UI windows & dialogs
-│       ├── BulkPasteDialog.xaml       # Multi-stanza raw lyric importer
-│       ├── LibraryDialog.xaml         # Local song library browser
-│       └── SongDbDialog.xaml          # SongDB hymn database search & import interface
-├── ProLyric.Tests/                    # Comprehensive xUnit test suite (81 tests)
-├── build-installer.ps1                # Automated release & installer build script
-├── installer.iss                      # Inno Setup 6 script configuration
+├── ProLyric.Tests/                    # Comprehensive xUnit test suite (106 tests)
+├── build-installer.ps1                # Dual Full + Lite release & installer build script
+├── installer.iss                      # Inno Setup 6 script (Full & /DLiteMode)
 ├── ProLyric.slnx                      # Modern .NET solution file
 └── README.md
 ```

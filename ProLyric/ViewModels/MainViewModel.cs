@@ -23,6 +23,12 @@ public partial class MainViewModel : ObservableObject
     private string _songTitle = string.Empty;
 
     [ObservableProperty]
+    private string _songNumber = string.Empty;
+
+    [ObservableProperty]
+    private string _manglishTitle = string.Empty;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsDualMode))]
     private LanguageMode _languageMode = LanguageMode.Dual;
 
@@ -43,7 +49,17 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private SlideViewModel? _selectedSlide;
 
+    [ObservableProperty]
+    private bool _isSectionPickerOpen;
+
+    [ObservableProperty]
+    private bool _isShortcutsPopupOpen;
+
     public ObservableCollection<SlideViewModel> Slides { get; } = [];
+
+    public IReadOnlyList<SongSectionCategory> SectionCategories => SongSectionCatalog.Categories;
+
+    public IReadOnlyList<KeyboardShortcutCategory> ShortcutCategories => KeyboardShortcutCatalog.Categories;
 
     public MainViewModel()
     {
@@ -162,6 +178,36 @@ public partial class MainViewModel : ObservableObject
         SelectedSlide = Slides[idx + 1];
     }
 
+    /// <summary>
+    /// Moves <paramref name="source"/> to the position of <paramref name="target"/> and updates slide numbers.
+    /// </summary>
+    public void MoveSlide(SlideViewModel source, SlideViewModel target)
+    {
+        int oldIndex = Slides.IndexOf(source);
+        int newIndex = Slides.IndexOf(target);
+        if (oldIndex < 0 || newIndex < 0 || oldIndex == newIndex)
+            return;
+
+        Slides.Move(oldIndex, newIndex);
+        RenumbersSlides();
+        SelectedSlide = source;
+        StatusMessage = $"Moved slide to #{source.SlideNumber}.";
+    }
+
+    [RelayCommand]
+    private void SelectSection(string? sectionName)
+    {
+        if (SelectedSlide is null) return;
+
+        string normalized = sectionName?.Trim() ?? string.Empty;
+        SelectedSlide.GroupName = normalized;
+        IsSectionPickerOpen = false;
+
+        StatusMessage = string.IsNullOrEmpty(normalized)
+            ? $"Cleared section for slide #{SelectedSlide.SlideNumber}."
+            : $"Section set to '{normalized}' for slide #{SelectedSlide.SlideNumber}.";
+    }
+
     [RelayCommand]
     public void TransliterateAllSlides()
     {
@@ -203,9 +249,67 @@ public partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
+    public void CleanAllSlides()
+    {
+        if (Slides.Count == 0) return;
+
+        int cleanedCount = 0;
+        foreach (var slide in Slides)
+        {
+            string cleaned1 = LyricCleanerService.CleanText(slide.Lang1Text);
+            string cleaned2 = LyricCleanerService.CleanText(slide.Lang2Text);
+
+            if (cleaned1 != slide.Lang1Text || cleaned2 != slide.Lang2Text)
+            {
+                slide.Lang1Text = cleaned1;
+                slide.Lang2Text = cleaned2;
+                cleanedCount++;
+            }
+        }
+
+        StatusMessage = cleanedCount > 0
+            ? $"✓ Cleaned unwanted numbers and symbols on {cleanedCount} slide(s)."
+            : "Lyrics are already clean.";
+    }
+
+    [RelayCommand]
     public void SplitCurrentSlide()
     {
         SplitSlide(-1, isLang1: true);
+    }
+
+    [RelayCommand]
+    public void MergeWithPreviousSlide()
+    {
+        MergeSlideIntoPrevious();
+    }
+
+    /// <summary>
+    /// Merges the currently selected slide's text into the previous slide and removes the current slide.
+    /// Returns the caret index in Lang1 or Lang2 at the join boundary, or null if merge cannot occur.
+    /// </summary>
+    public int? MergeSlideIntoPrevious(bool isLang1 = true)
+    {
+        if (SelectedSlide is null) return null;
+
+        int currentIndex = Slides.IndexOf(SelectedSlide);
+        if (currentIndex <= 0) return null;
+
+        var prevSlide = Slides[currentIndex - 1];
+        var curSlide = SelectedSlide;
+
+        var (mergedLang1, joinCaretLang1) = MergeText(prevSlide.Lang1Text, curSlide.Lang1Text);
+        var (mergedLang2, joinCaretLang2) = MergeText(prevSlide.Lang2Text, curSlide.Lang2Text);
+
+        prevSlide.Lang1Text = mergedLang1;
+        prevSlide.Lang2Text = mergedLang2;
+
+        Slides.RemoveAt(currentIndex);
+        RenumbersSlides();
+        SelectedSlide = prevSlide;
+
+        StatusMessage = $"Merged slide #{currentIndex + 1} into #{currentIndex}.";
+        return isLang1 ? joinCaretLang1 : joinCaretLang2;
     }
 
     /// <summary>
@@ -283,6 +387,22 @@ public partial class MainViewModel : ObservableObject
         StatusMessage = $"Slide split into #{currentIndex + 1} and #{insertIndex + 1}.";
     }
 
+    private static (string MergedText, int JoinCaretIndex) MergeText(string? previousText, string? currentText)
+    {
+        string prev = previousText ?? string.Empty;
+        string cur = currentText ?? string.Empty;
+
+        if (string.IsNullOrWhiteSpace(cur))
+            return (prev, prev.Length);
+
+        if (string.IsNullOrWhiteSpace(prev))
+            return (cur.TrimStart('\r', '\n'), 0);
+
+        string trimmedPrev = prev.TrimEnd('\r', '\n');
+        string trimmedCur = cur.TrimStart('\r', '\n');
+        return ($"{trimmedPrev}\n{trimmedCur}", trimmedPrev.Length + 1);
+    }
+
     private static (string Part1, string Part2) SplitStringAtCaret(string text, int caret)
     {
         if (string.IsNullOrEmpty(text))
@@ -356,6 +476,8 @@ public partial class MainViewModel : ObservableObject
     {
         CurrentSongId = 0;
         SongTitle = string.Empty;
+        SongNumber = string.Empty;
+        ManglishTitle = string.Empty;
         Slides.Clear();
         AddSlide();
         StatusMessage = "New song started.";
@@ -381,6 +503,7 @@ public partial class MainViewModel : ObservableObject
 
         var project = BuildProject();
         string resolvedTitle = LyricParserService.ResolveSongTitle(project.Title, project.Slides);
+        string exportStem = LyricParserService.ResolveExportFileName(project);
 
         // Determine destination folder
         string defaultFolder = _settingsService.Current.DefaultExportFolder;
@@ -395,7 +518,7 @@ public partial class MainViewModel : ObservableObject
             Title = "Export ProPresenter Presentation",
             Filter = "ProPresenter Presentation (*.pro)|*.pro",
             InitialDirectory = defaultFolder,
-            FileName = $"{resolvedTitle}.pro"
+            FileName = $"{exportStem}.pro"
         };
 
         if (sfd.ShowDialog() != true) return;
@@ -450,7 +573,7 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void OpenSongDb()
     {
-        var dlg = new SongDbDialog(_settingsService)
+        var dlg = new SongDbDialog(_settingsService, _libraryDb)
         {
             Owner = Application.Current.MainWindow
         };
@@ -458,6 +581,8 @@ public partial class MainViewModel : ObservableObject
         if (dlg.ShowDialog() == true && dlg.ResultSlides.Count > 0)
         {
             SongTitle = dlg.ResultTitle;
+            SongNumber = dlg.ResultSongNumber;
+            ManglishTitle = dlg.ResultManglishTitle;
             LanguageMode = dlg.ResultMode;
             Slides.Clear();
             foreach (var s in dlg.ResultSlides)
@@ -474,7 +599,7 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void OpenBulkPaste()
     {
-        var dlg = new BulkPasteDialog(LanguageMode)
+        var dlg = new BulkPasteDialog(LanguageMode, _settingsService)
         {
             Owner = Application.Current.MainWindow
         };
@@ -513,6 +638,8 @@ public partial class MainViewModel : ObservableObject
         {
             Id = CurrentSongId,
             Title = SongTitle.Trim(),
+            SongNumber = SongNumber.Trim(),
+            ManglishTitle = ManglishTitle.Trim(),
             LanguageMode = LanguageMode,
             TemplatePath = TemplatePath
         };
@@ -529,6 +656,8 @@ public partial class MainViewModel : ObservableObject
     {
         CurrentSongId = project.Id;
         SongTitle = project.Title;
+        SongNumber = project.SongNumber;
+        ManglishTitle = project.ManglishTitle;
         LanguageMode = project.LanguageMode;
         if (!string.IsNullOrEmpty(project.TemplatePath) && File.Exists(project.TemplatePath))
         {

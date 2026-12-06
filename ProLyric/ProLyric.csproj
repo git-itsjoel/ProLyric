@@ -11,6 +11,7 @@
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <Title>ProLyric</Title>
     <Product>ProLyric</Product>
+    <Version>1.1.0</Version>
     <Company>Joel Boban</Company>
     <Copyright>Copyright (c) 2026 Joel Boban. All rights reserved.</Copyright>
   </PropertyGroup>

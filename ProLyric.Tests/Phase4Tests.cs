@@ -307,4 +307,67 @@ public class Phase4Tests : IDisposable
         var search = sdb.SearchSongs("1");
         Assert.NotNull(search);
     }
+
+    [Fact]
+    public void SongDb_Sqlite_SearchPrioritizesFirstWordsAndExactMatches()
+    {
+        using (var conn = new SqliteConnection($"Data Source={_songDbPath}"))
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE songs (
+                    id INTEGER PRIMARY KEY,
+                    title TEXT,
+                    lyrics TEXT
+                );
+                INSERT INTO songs (id, title, lyrics)
+                VALUES
+                    (1, 'Aardvark Hymn', 'Some line mentioning grace at the end'),
+                    (2, 'Amazing Grace', 'Amazing grace how sweet'),
+                    (3, 'Grace Alone', 'Grace alone is enough'),
+                    (4, 'Grace', 'Grace song'),
+                    (5, 'Graceful Living', 'Live in peace'),
+                    (6, 'Disgrace Broken', 'Nothing here');
+                """;
+            cmd.ExecuteNonQuery();
+        }
+
+        using var sdb = new SongDbService(_songDbPath);
+        sdb.Open();
+
+        var results = sdb.SearchSongs("Grace");
+        Assert.Equal(6, results.Count);
+        Assert.Equal("Grace", results[0].Title);
+        Assert.Equal("Grace Alone", results[1].Title);
+        Assert.Equal("Graceful Living", results[2].Title);
+        Assert.Equal("Amazing Grace", results[3].Title);
+        Assert.Equal("Disgrace Broken", results[4].Title);
+        Assert.Equal("Aardvark Hymn", results[5].Title);
+    }
+
+    [Fact]
+    public void SongDb_Xml_SearchPrioritizesFirstWordsAndExactMatches()
+    {
+        string xml = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <songbook>
+                <song id="1" title="Amazing Grace"><lyrics>A</lyrics></song>
+                <song id="2" title="Graceful Praise"><lyrics>B</lyrics></song>
+                <song id="3" title="Grace Alone"><lyrics>C</lyrics></song>
+                <song id="4" title="Grace"><lyrics>D</lyrics></song>
+            </songbook>
+            """;
+        File.WriteAllText(_songDbXmlPath, xml);
+
+        using var sdb = new SongDbService(_songDbXmlPath);
+        sdb.Open();
+
+        var results = sdb.SearchSongs("Grace");
+        Assert.Equal(4, results.Count);
+        Assert.Equal("Grace", results[0].Title);
+        Assert.Equal("Grace Alone", results[1].Title);
+        Assert.Equal("Graceful Praise", results[2].Title);
+        Assert.Equal("Amazing Grace", results[3].Title);
+    }
 }

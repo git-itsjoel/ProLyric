@@ -1,9 +1,13 @@
 <#
 .SYNOPSIS
-    Builds and packages ProLyric into a Windows Installer (.exe) using Inno Setup.
+    Builds and packages ProLyric into both:
+    1) A full self-contained package (dist\ProLyric-Full.exe & dist\ProLyric-Setup.exe)
+    2) A small framework-dependent .exe (dist\ProLyric-Lite.exe & dist\ProLyric-Lite-Setup.exe)
+       that prompts to download .NET 8.0 Desktop Runtime if absent.
 #>
 param(
-    [switch]$SkipPublish = $false
+    [switch]$SkipPublish = $false,
+    [switch]$SkipInstaller = $false
 )
 
 $ErrorActionPreference = "Stop"
@@ -12,42 +16,89 @@ $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $scriptDir
 
 Write-Host "====================================================" -ForegroundColor Cyan
-Write-Host "         Building ProLyric Windows Installer        " -ForegroundColor Cyan
+Write-Host "    Building ProLyric (Small + Full Packages)       " -ForegroundColor Cyan
 Write-Host "====================================================" -ForegroundColor Cyan
 
-# 1. Publish WPF App
-$publishDir = Join-Path $scriptDir "dist\publish"
-if (-not $SkipPublish) {
-    Write-Host "`n[1/3] Publishing ProLyric (Release, win-x64, Self-Contained)..." -ForegroundColor Yellow
-    
-    # Ensure dist folder is clean
-    if (Test-Path $publishDir) {
-        Remove-Item $publishDir -Recurse -Force
+$distDir    = Join-Path $scriptDir "dist"
+$publishDir = Join-Path $distDir "publish"
+$smallDir   = Join-Path $distDir "small"
+
+if (-not (Test-Path $distDir)) {
+    New-Item -ItemType Directory -Path $distDir | Out-Null
+}
+
+function Publish-ProLyricVariant {
+    param(
+        [string]$OutDir,
+        [bool]$SelfContained,
+        [string]$Label,
+        [string]$StandaloneDest
+    )
+
+    Write-Host "`nPublishing ProLyric ($Label)..." -ForegroundColor Yellow
+
+    if (Test-Path $OutDir) {
+        Remove-Item $OutDir -Recurse -Force
+    }
+
+    $scFlag = if ($SelfContained) { "true" } else { "false" }
+    $buildArgs = @(
+        "build", "ProLyric\ProLyric.csproj",
+        "-c", "Release",
+        "-r", "win-x64",
+        "-p:SelfContained=$scFlag"
+    )
+
+    & dotnet @buildArgs
+    if ($LASTEXITCODE -ne 0) {
+        Write-Error "dotnet build ($Label) failed with exit code $LASTEXITCODE."
+        exit $LASTEXITCODE
     }
 
     $publishArgs = @(
         "publish", "ProLyric\ProLyric.csproj",
         "-c", "Release",
         "-r", "win-x64",
-        "--self-contained", "true",
+        "-p:SelfContained=$scFlag",
         "-p:PublishSingleFile=true",
-        "-p:EnableCompressionInSingleFile=true",
+        "-p:IncludeNativeLibrariesForSelfExtract=true",
         "-p:DebugType=none",
-        "-o", $publishDir
+        "--no-build",
+        "-o", $OutDir
     )
+    if ($SelfContained) {
+        $publishArgs += "-p:EnableCompressionInSingleFile=true"
+    }
 
     & dotnet @publishArgs
     if ($LASTEXITCODE -ne 0) {
-        Write-Error "dotnet publish failed with exit code $LASTEXITCODE."
+        Write-Error "dotnet publish ($Label) failed with exit code $LASTEXITCODE."
         exit $LASTEXITCODE
     }
-    Write-Host "Publish complete: $publishDir" -ForegroundColor Green
+
+    $builtExe = Join-Path $OutDir "ProLyric.exe"
+    if (Test-Path $builtExe) {
+        Copy-Item $builtExe $StandaloneDest -Force
+        $sizeMb = [math]::Round((Get-Item $StandaloneDest).Length / 1MB, 2)
+        Write-Host "Standalone EXE: $StandaloneDest ($sizeMb MB)" -ForegroundColor Green
+    }
+}
+
+# 1. Publish Full (Self-Contained) & Small (Framework-Dependent) Single-File EXEs
+if (-not $SkipPublish) {
+    Publish-ProLyricVariant -OutDir $publishDir -SelfContained $true  -Label "Full / All Packages (Self-Contained)" -StandaloneDest (Join-Path $distDir "ProLyric-Full.exe")
+    Publish-ProLyricVariant -OutDir $smallDir   -SelfContained $false -Label "Small EXE (Requires .NET 8 Desktop Runtime)" -StandaloneDest (Join-Path $distDir "ProLyric-Lite.exe")
 } else {
-    Write-Host "`n[1/3] Skipping publish step as requested." -ForegroundColor Gray
+    Write-Host "`nSkipping publish step as requested." -ForegroundColor Gray
+}
+
+if ($SkipInstaller) {
+    Write-Host "`nSkipping installer compilation as requested." -ForegroundColor Gray
+    exit 0
 }
 
 # 2. Locate Inno Setup Compiler (ISCC.exe)
-Write-Host "`n[2/3] Locating Inno Setup Compiler (ISCC.exe)..." -ForegroundColor Yellow
+Write-Host "`nLocating Inno Setup Compiler (ISCC.exe)..." -ForegroundColor Yellow
 
 $isccPath = $null
 $possiblePaths = @(
@@ -67,36 +118,43 @@ foreach ($path in $possiblePaths) {
 }
 
 if (-not $isccPath) {
-    Write-Warning "Inno Setup (ISCC.exe) was not found on this machine."
-    Write-Host "Published binaries are available in: $publishDir" -ForegroundColor Yellow
-    Write-Host "To build the installer, install Inno Setup 6 from https://jrsoftware.org/isdl.php" -ForegroundColor Cyan
-    Write-Host "Or via winget: winget install --id JRSoftware.InnoSetup" -ForegroundColor Cyan
+    Write-Warning "Inno Setup 6 (ISCC.exe) is not installed on this machine."
+    Write-Host "Standalone EXEs are ready in: $distDir" -ForegroundColor Cyan
+    Write-Host "Download Inno Setup 6: https://jrsoftware.org/isdl.php" -ForegroundColor Cyan
+    Write-Host "Or install via winget: winget install --id JRSoftware.InnoSetup" -ForegroundColor Cyan
     exit 1
 }
 
 Write-Host "Found Inno Setup at: $isccPath" -ForegroundColor Green
 
-# 3. Compile Installer Script
-Write-Host "`n[3/3] Compiling installer script (installer.iss)..." -ForegroundColor Yellow
+# 3. Compile Full & Lite Installers
 $issFile = Join-Path $scriptDir "installer.iss"
 if (-not (Test-Path $issFile)) {
     Write-Error "Installer script '$issFile' not found!"
     exit 1
 }
 
+Write-Host "`nCompiling Full Installer (ProLyric-Setup.exe)..." -ForegroundColor Yellow
 & $isccPath $issFile
 if ($LASTEXITCODE -ne 0) {
-    Write-Error "Inno Setup compilation failed with exit code $LASTEXITCODE."
+    Write-Error "Full installer compilation failed with exit code $LASTEXITCODE."
     exit $LASTEXITCODE
 }
 
-$setupExe = Join-Path $scriptDir "dist\ProLyric-Setup.exe"
-if (Test-Path $setupExe) {
-    $sizeMb = [math]::Round((Get-Item $setupExe).Length / 1MB, 2)
-    Write-Host "`n====================================================" -ForegroundColor Green
-    Write-Host " Installer created successfully!" -ForegroundColor Green
-    Write-Host " File: $setupExe ($sizeMb MB)" -ForegroundColor White
-    Write-Host "====================================================" -ForegroundColor Green
-} else {
-    Write-Host "`nCompilation completed." -ForegroundColor Green
+Write-Host "`nCompiling Lite Installer (ProLyric-Lite-Setup.exe)..." -ForegroundColor Yellow
+& $isccPath "/DLiteMode" $issFile
+if ($LASTEXITCODE -ne 0) {
+    Write-Error "Lite installer compilation failed with exit code $LASTEXITCODE."
+    exit $LASTEXITCODE
 }
+
+Write-Host "`n====================================================" -ForegroundColor Green
+Write-Host " Build & Packaging Complete!" -ForegroundColor Green
+foreach ($artifact in @("ProLyric-Lite.exe", "ProLyric-Full.exe", "ProLyric-Lite-Setup.exe", "ProLyric-Setup.exe")) {
+    $fullPath = Join-Path $distDir $artifact
+    if (Test-Path $fullPath) {
+        $sizeMb = [math]::Round((Get-Item $fullPath).Length / 1MB, 2)
+        Write-Host "  - $artifact ($sizeMb MB)" -ForegroundColor White
+    }
+}
+Write-Host "====================================================" -ForegroundColor Green

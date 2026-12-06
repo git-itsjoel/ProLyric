@@ -279,7 +279,59 @@ public class SongDbService : IDisposable
             }
             else
             {
-                cmd.CommandText += $" ORDER BY \"{_titleColumn}\" LIMIT 200";
+                var rankWhens = new List<string>
+                {
+                    $"WHEN LOWER(TRIM(\"{_titleColumn}\")) = LOWER(@exact) THEN 0",
+                    $"WHEN LTRIM(\"{_titleColumn}\") LIKE @wordExactPrefix THEN 1",
+                    $"WHEN LTRIM(\"{_titleColumn}\") LIKE @prefix THEN 2"
+                };
+
+                if (_title2Column is not null)
+                {
+                    rankWhens.Add($"WHEN LOWER(TRIM(\"{_title2Column}\")) = LOWER(@exact) THEN 0");
+                    rankWhens.Add($"WHEN LTRIM(\"{_title2Column}\") LIKE @wordExactPrefix THEN 1");
+                    rankWhens.Add($"WHEN LTRIM(\"{_title2Column}\") LIKE @prefix THEN 2");
+                }
+
+                rankWhens.Add($"WHEN \"{_titleColumn}\" LIKE @wordPrefix THEN 3");
+                if (_title2Column is not null)
+                    rankWhens.Add($"WHEN \"{_title2Column}\" LIKE @wordPrefix THEN 3");
+
+                rankWhens.Add($"WHEN \"{_titleColumn}\" LIKE @q THEN 4");
+                if (_title2Column is not null)
+                    rankWhens.Add($"WHEN \"{_title2Column}\" LIKE @q THEN 4");
+
+                if (_primaryColumn is not null)
+                {
+                    rankWhens.Add($"WHEN LTRIM(\"{_primaryColumn}\") LIKE @wordExactPrefix THEN 5");
+                    rankWhens.Add($"WHEN LTRIM(\"{_primaryColumn}\") LIKE @prefix THEN 6");
+                    rankWhens.Add($"WHEN \"{_primaryColumn}\" LIKE @wordPrefix THEN 7");
+                    rankWhens.Add($"WHEN \"{_primaryColumn}\" LIKE @q THEN 8");
+                }
+
+                if (_secondaryColumn is not null)
+                {
+                    rankWhens.Add($"WHEN LTRIM(\"{_secondaryColumn}\") LIKE @wordExactPrefix THEN 5");
+                    rankWhens.Add($"WHEN LTRIM(\"{_secondaryColumn}\") LIKE @prefix THEN 6");
+                    rankWhens.Add($"WHEN \"{_secondaryColumn}\" LIKE @wordPrefix THEN 7");
+                    rankWhens.Add($"WHEN \"{_secondaryColumn}\" LIKE @q THEN 8");
+                }
+
+                cmd.CommandText += $@"
+                    ORDER BY
+                        CASE {string.Join(" ", rankWhens)} ELSE 9 END,
+                        CASE
+                            WHEN INSTR(LOWER(""{_titleColumn}""), LOWER(@exact)) > 0
+                            THEN INSTR(LOWER(""{_titleColumn}""), LOWER(@exact))
+                            ELSE 9999
+                        END,
+                        ""{_titleColumn}""
+                    LIMIT 200";
+
+                cmd.Parameters.AddWithValue("@exact", cleanQuery);
+                cmd.Parameters.AddWithValue("@wordExactPrefix", $"{cleanQuery} %");
+                cmd.Parameters.AddWithValue("@prefix", $"{cleanQuery}%");
+                cmd.Parameters.AddWithValue("@wordPrefix", $"% {cleanQuery}%");
             }
 
             cmd.Parameters.AddWithValue("@q", $"%{cleanQuery}%");
@@ -447,7 +499,46 @@ public class SongDbService : IDisposable
                           .ToList();
         }
 
+        if (!string.IsNullOrWhiteSpace(cleanQuery))
+        {
+            return results.OrderBy(s => ComputeXmlRelevanceRank(cleanQuery, s.Title, s.SecondaryTitle))
+                          .ThenBy(s => ComputeMatchPosition(cleanQuery, s.Title, s.SecondaryTitle))
+                          .ThenBy(s => s.Title, StringComparer.OrdinalIgnoreCase)
+                          .ToList();
+        }
+
         return results.OrderBy(s => s.Title).ToList();
+    }
+
+    private static int ComputeXmlRelevanceRank(string query, string title, string? title2)
+    {
+        int r1 = ComputeFieldRank(query, title);
+        int r2 = string.IsNullOrWhiteSpace(title2) ? 9 : ComputeFieldRank(query, title2);
+        return Math.Min(r1, r2);
+    }
+
+    private static int ComputeFieldRank(string query, string text)
+    {
+        string trimmed = text.Trim();
+        if (string.Equals(trimmed, query, StringComparison.OrdinalIgnoreCase))
+            return 0;
+        if (trimmed.StartsWith(query + " ", StringComparison.OrdinalIgnoreCase))
+            return 1;
+        if (trimmed.StartsWith(query, StringComparison.OrdinalIgnoreCase))
+            return 2;
+        if (trimmed.Contains(" " + query, StringComparison.OrdinalIgnoreCase))
+            return 3;
+        if (trimmed.Contains(query, StringComparison.OrdinalIgnoreCase))
+            return 4;
+        return 9;
+    }
+
+    private static int ComputeMatchPosition(string query, string title, string? title2)
+    {
+        int idx1 = title.IndexOf(query, StringComparison.OrdinalIgnoreCase);
+        if (idx1 >= 0) return idx1;
+        int idx2 = title2?.IndexOf(query, StringComparison.OrdinalIgnoreCase) ?? -1;
+        return idx2 >= 0 ? idx2 : 9999;
     }
 
     private SongDbSongContent? LoadXml(string songId, SongDbLanguageChoice choice)
